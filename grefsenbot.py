@@ -23,7 +23,15 @@ from zoneinfo import ZoneInfo
 
 from meshcore import MeshCore, EventType
 
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "grefsenbot_config.py"
+CONFIG_FILENAME = "grefsenbot_config.py"
+
+# Searched in order when --config is not given; the first existing file wins.
+CONFIG_SEARCH_PATHS = (
+    Path(__file__).resolve().parent / CONFIG_FILENAME,
+    Path("~/.config/grefsenbot").expanduser() / CONFIG_FILENAME,
+    Path("/usr/local/etc") / CONFIG_FILENAME,
+    Path("/etc") / CONFIG_FILENAME,
+)
 
 # Populated from the config file by load_config().
 USER_AGENT = None
@@ -37,8 +45,22 @@ PATH_HASH_SIZE = None
 logger = logging.getLogger("grefsenbot")
 
 
-def load_config(config_path):
+def find_config():
+    for config_path in CONFIG_SEARCH_PATHS:
+        if config_path.is_file():
+            return config_path
+
+    sys.exit(
+        "Fann ingen konfigurasjonsfil. Leita etter:\n  "
+        + "\n  ".join(str(path) for path in CONFIG_SEARCH_PATHS)
+    )
+
+
+def load_config(config_path=None):
     global USER_AGENT, HOST, PORT, LOCAL_TIMEZONE, CHANNELS, PATH_HASH_SIZE
+
+    if config_path is None:
+        config_path = find_config()
 
     config_path = Path(config_path).expanduser()
     spec = importlib.util.spec_from_file_location(
@@ -58,6 +80,8 @@ def load_config(config_path):
     CHANNELS = config.CHANNELS
     PATH_HASH_SIZE = getattr(config, "PATH_HASH_SIZE", None)
 
+    logger.info("Brukar konfigurasjonsfila %s", config_path)
+
 def configure_logging():
     parser = argparse.ArgumentParser(description="Grefsenbot")
     parser.add_argument(
@@ -74,8 +98,9 @@ def configure_logging():
     parser.add_argument(
         "-c",
         "--config",
-        default=DEFAULT_CONFIG_PATH,
-        help=f"Konfigurasjonsfil (standard: {DEFAULT_CONFIG_PATH})",
+        help="Konfigurasjonsfil (standard: første av "
+        + ", ".join(str(path) for path in CONFIG_SEARCH_PATHS)
+        + ")",
     )
     args = parser.parse_args()
 

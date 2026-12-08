@@ -2,9 +2,16 @@
 
 ## Konfigfil
 
-Kopier grefsenbot_config.py.template til grefsenbot_config.py i samme katalog som
-skriptet, eller start skriptet med `-c`/`--config /sti/til/konfigfil.py`. Fila
-skal inneholde noe sånt
+Kopier grefsenbot_config.py.template til grefsenbot_config.py på ett av disse
+stedene. Skriptet leter i denne rekkefølgen og bruker den første fila det finner:
+
+1. Samme katalog som grefsenbot.py
+2. `~/.config/grefsenbot/`
+3. `/usr/local/etc/`
+4. `/etc/`
+
+Alternativt kan du starte skriptet med `-c`/`--config /sti/til/konfigfil.py`.
+Fila skal inneholde noe sånt
 
 ```python
 #!/usr/bin/env python3
