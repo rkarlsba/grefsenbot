@@ -2,7 +2,9 @@
 
 ## Konfigfil
 
-Lag ei fil som heter grefsenbot_secrets.py og som inneholder noe sånt
+Kopier grefsenbot_config.py.template til grefsenbot_config.py i samme katalog som
+skriptet, eller start skriptet med `-c`/`--config /sti/til/konfigfil.py`. Fila
+skal inneholde noe sånt
 
 ```python
 #!/usr/bin/env python3

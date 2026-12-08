@@ -7,6 +7,7 @@
 import argparse
 import asyncio
 import hashlib
+import importlib.util
 import json
 import logging
 import logging.handlers
@@ -17,16 +18,45 @@ import urllib.parse
 import urllib.request
 from collections import defaultdict, deque
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import grefsenbot_secrets
-from grefsenbot_secrets import USER_AGENT, HOST, PORT, LOCAL_TIMEZONE, CHANNELS
 from meshcore import MeshCore, EventType
 
-# Storleik på path-hashar i byte (1-3). None = ikkje rør radioen sitt oppsett.
-PATH_HASH_SIZE = getattr(grefsenbot_secrets, "PATH_HASH_SIZE", None)
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent / "grefsenbot_config.py"
+
+# Populated from the config file by load_config().
+USER_AGENT = None
+HOST = None
+PORT = None
+LOCAL_TIMEZONE = None
+CHANNELS = {}
+# Path hash size in bytes (1-3). None leaves the radio's setting untouched.
+PATH_HASH_SIZE = None
 
 logger = logging.getLogger("grefsenbot")
+
+
+def load_config(config_path):
+    global USER_AGENT, HOST, PORT, LOCAL_TIMEZONE, CHANNELS, PATH_HASH_SIZE
+
+    config_path = Path(config_path).expanduser()
+    spec = importlib.util.spec_from_file_location(
+        "grefsenbot_config",
+        config_path,
+    )
+    if spec is None or not config_path.is_file():
+        sys.exit(f"Fann ikkje konfigurasjonsfila {config_path}")
+
+    config = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(config)
+
+    USER_AGENT = config.USER_AGENT
+    HOST = config.HOST
+    PORT = config.PORT
+    LOCAL_TIMEZONE = config.LOCAL_TIMEZONE
+    CHANNELS = config.CHANNELS
+    PATH_HASH_SIZE = getattr(config, "PATH_HASH_SIZE", None)
 
 def configure_logging():
     parser = argparse.ArgumentParser(description="Grefsenbot")
@@ -40,6 +70,12 @@ def configure_logging():
         "--no-syslog",
         action="store_true",
         help="Ikkje send loggmeldingar til syslog",
+    )
+    parser.add_argument(
+        "-c",
+        "--config",
+        default=DEFAULT_CONFIG_PATH,
+        help=f"Konfigurasjonsfil (standard: {DEFAULT_CONFIG_PATH})",
     )
     args = parser.parse_args()
 
@@ -1240,7 +1276,7 @@ async def configure_path_hash_size(mc):
             f"PATH_HASH_SIZE må vere 1, 2 eller 3, ikkje {PATH_HASH_SIZE!r}"
         )
 
-    # Firmware-modus: 0 = 1 byte, 1 = 2 byte, 2 = 3 byte.
+    # Firmware mode: 0 = 1 byte, 1 = 2 bytes, 2 = 3 bytes.
     wanted_mode = PATH_HASH_SIZE - 1
     current_mode = await mc.commands.get_path_hash_mode()
 
@@ -1521,7 +1557,8 @@ async def main():
 
 
 if __name__ == "__main__":
-    configure_logging()
+    args = configure_logging()
+    load_config(args.config)
     try:
         asyncio.run(main())
 
