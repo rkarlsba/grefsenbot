@@ -17,6 +17,7 @@ GROQ_API_KEY = "gsk_din_faktiske_nøkkel"            # Ikke i bruk (ennå?)
 HOST = "::1"                                        # eller 127.0.0.1 hvis du ikke har fått med deg IPv6
 PORT = 5234                                         # ellerno
 LOCAL_TIMEZONE = ZoneInfo("Europe/Oslo")
+PATH_HASH_SIZE = 2                                  # 1, 2 eller 3 byte; utelat for å la radioen bestemme
 
 CHANNELS = {
     0: "Public",

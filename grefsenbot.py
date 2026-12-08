@@ -19,8 +19,12 @@ from collections import defaultdict, deque
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+import grefsenbot_secrets
 from grefsenbot_secrets import USER_AGENT, HOST, PORT, LOCAL_TIMEZONE, CHANNELS
 from meshcore import MeshCore, EventType
+
+# Storleik på path-hashar i byte (1-3). None = ikkje rør radioen sitt oppsett.
+PATH_HASH_SIZE = getattr(grefsenbot_secrets, "PATH_HASH_SIZE", None)
 
 logger = logging.getLogger("grefsenbot")
 
@@ -1227,6 +1231,38 @@ async def get_weather(
 # grefsenbot
 # ----------------------------------------------------------------------
 
+async def configure_path_hash_size(mc):
+    if PATH_HASH_SIZE is None:
+        return
+
+    if PATH_HASH_SIZE not in (1, 2, 3):
+        raise ValueError(
+            f"PATH_HASH_SIZE må vere 1, 2 eller 3, ikkje {PATH_HASH_SIZE!r}"
+        )
+
+    # Firmware-modus: 0 = 1 byte, 1 = 2 byte, 2 = 3 byte.
+    wanted_mode = PATH_HASH_SIZE - 1
+    current_mode = await mc.commands.get_path_hash_mode()
+
+    if current_mode == wanted_mode:
+        logger.info("Path-hash-storleik er %d byte", PATH_HASH_SIZE)
+        return
+
+    result = await mc.commands.set_path_hash_mode(wanted_mode)
+
+    if result.type == EventType.ERROR:
+        raise RuntimeError(
+            f"Kunne ikke setje path-hash-storleik til "
+            f"{PATH_HASH_SIZE} byte: {result.payload}"
+        )
+
+    logger.info(
+        "Path-hash-storleik endra frå %d til %d byte",
+        current_mode + 1,
+        PATH_HASH_SIZE,
+    )
+
+
 async def main():
     logger.info("Kobler til openHop på [%s]:%s ...", HOST, PORT)
 
@@ -1236,6 +1272,8 @@ async def main():
     except Exception as e:
         logger.exception(f"Kunne ikke koble til openHop: {e}")
         return
+
+    await configure_path_hash_size(mc)
 
     # Public på slot 0 røres ikke.
     # Hashtag-kanalene konfigureres eksplisitt.
