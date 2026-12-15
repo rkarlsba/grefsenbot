@@ -102,6 +102,35 @@ def configure_logging():
         + ", ".join(str(path) for path in CONFIG_SEARCH_PATHS)
         + ")",
     )
+    coordinate_options = parser.add_mutually_exclusive_group()
+    coordinate_options.add_argument(
+        "--coords",
+        dest="show_coords",
+        action="store_true",
+        help="Vis koordinater i værmeldinger (standard)",
+    )
+    coordinate_options.add_argument(
+        "--no-coords",
+        dest="show_coords",
+        action="store_false",
+        help="Ikke vis koordinater i værmeldinger",
+    )
+    coordinate_formats = parser.add_mutually_exclusive_group()
+    coordinate_formats.add_argument(
+        "--dms",
+        dest="coordinate_format",
+        action="store_const",
+        const="dms",
+        help="Vis koordinater i grader, minutter og sekunder",
+    )
+    coordinate_formats.add_argument(
+        "--dd",
+        dest="coordinate_format",
+        action="store_const",
+        const="dd",
+        help="Vis koordinater i desimalgrader (standard)",
+    )
+    parser.set_defaults(show_coords=True, coordinate_format="dd")
     args = parser.parse_args()
 
     logger.setLevel(logging.DEBUG)
@@ -1075,8 +1104,22 @@ def format_weather_condition(symbol: str, language: str):
     return condition
 
 
-def format_coordinates(lat, lon, language):
+def format_coordinates(lat, lon, language, coordinate_format="dd"):
     label = COORDINATE_LABELS.get(language, COORDINATE_LABELS["en"])
+    if coordinate_format == "dms":
+        def as_dms(value, positive_direction, negative_direction):
+            total_seconds = round(abs(value) * 3600)
+            degrees, remainder = divmod(total_seconds, 3600)
+            minutes, seconds = divmod(remainder, 60)
+            direction = (
+                positive_direction if value >= 0 else negative_direction
+            )
+            return f"{degrees}°{minutes}′{seconds}″{direction}"
+
+        return (
+            f"{as_dms(lat, 'N', 'S')}, {as_dms(lon, 'E', 'W')}"
+        )
+
     return f"{label}: {lat:.4f}, {lon:.4f}"
 
 
@@ -1258,6 +1301,8 @@ async def get_weather(
     place: str,
     language: str,
     forecast_day=None,
+    show_coords=True,
+    coordinate_format="dd",
 ):
     location = await geocode_place(place)
 
@@ -1301,8 +1346,14 @@ async def get_weather(
                 return None
 
             response = f"{daily} {country}"
-            if forecast_day > 0:
-                response += f", {format_coordinates(lat, lon, language)}"
+            if show_coords:
+                coordinates = format_coordinates(
+                    lat,
+                    lon,
+                    language,
+                    coordinate_format,
+                )
+                response += f", {coordinates}"
             return response
 
         ts = timeseries[0]
@@ -1334,7 +1385,16 @@ async def get_weather(
         wind,
     )
 
-    return f"{weather} {country}, {lat:.4f}, {lon:.4f}"
+    response = f"{weather} {country}"
+    if show_coords:
+        coordinates = format_coordinates(
+            lat,
+            lon,
+            language,
+            coordinate_format,
+        )
+        response += f", {coordinates}"
+    return response
 
 
 # ----------------------------------------------------------------------
@@ -1373,7 +1433,7 @@ async def configure_path_hash_size(mc):
     )
 
 
-async def main():
+async def main(args):
     logger.info("Kobler til openHop på [%s]:%s ...", HOST, PORT)
 
     try:
@@ -1520,6 +1580,8 @@ async def main():
                 place,
                 language,
                 forecast_day,
+                args.show_coords,
+                args.coordinate_format,
             )
 
             logger.info(
@@ -1634,7 +1696,7 @@ if __name__ == "__main__":
     args = configure_logging()
     load_config(args.config)
     try:
-        asyncio.run(main())
+        asyncio.run(main(args))
 
     except KeyboardInterrupt:
         logger.info("Stoppa med Ctrl-C")
