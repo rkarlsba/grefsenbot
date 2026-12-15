@@ -503,17 +503,20 @@ DMS_DIRECTIONS = {
 # ----------------------------------------------------------------------
 
 PLACE_QUIPS = {
-    "drammen": [
-        "Bedre med en dram i timen enn en time i Drammen.",
-    ],
     "bergen": [
         "Paraply er bekledning, ikke tilbehør.",
     ],
-    "stokke": [
-        "Du kunne jo valgt et bedre sted.",
+    "drammen": [
+        "Bedre med en dram i timen enn en time i Drammen.",
     ],
     "kongsvinger": [
         "Flytt til byen!",
+    ],
+    "nesoddtangen": [
+        "Nes? Odde? Tange? Nesoddtangspisstupppikken!",
+    ],
+    "stokke": [
+        "Du kunne jo valgt et bedre sted.",
     ],
 }
 
