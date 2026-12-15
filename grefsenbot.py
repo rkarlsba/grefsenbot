@@ -513,7 +513,7 @@ PLACE_QUIPS = {
         "Flytt til byen!",
     ],
     "nesoddtangen": [
-        "Nesoddtangspisstupppikken!",
+        "Nesoddtangspisstuppikken!",
     ],
     "stokke": [
         "Du kunne jo valgt et bedre sted.",
