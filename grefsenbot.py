@@ -450,6 +450,16 @@ COORDINATE_LABELS = {
     "fi": "koordinaatit",
 }
 
+DMS_DIRECTIONS = {
+    "nn": ("N", "S", "A", "V"),
+    "no": ("N", "S", "Ø", "V"),
+    "sv": ("N", "S", "Ö", "V"),
+    "da": ("N", "S", "E", "W"),
+    "is": ("N", "S", "A", "V"),
+    "de": ("N", "S", "O", "W"),
+    "nl": ("N", "Z", "O", "W"),
+}
+
 
 # ----------------------------------------------------------------------
 # Stedsvise visdomsord
@@ -1107,6 +1117,11 @@ def format_weather_condition(symbol: str, language: str):
 def format_coordinates(lat, lon, language, coordinate_format="dd"):
     label = COORDINATE_LABELS.get(language, COORDINATE_LABELS["en"])
     if coordinate_format == "dms":
+        north, south, east, west = DMS_DIRECTIONS.get(
+            language,
+            ("N", "S", "E", "W"),
+        )
+
         def as_dms(value, positive_direction, negative_direction):
             total_seconds = round(abs(value) * 3600)
             degrees, remainder = divmod(total_seconds, 3600)
@@ -1117,7 +1132,7 @@ def format_coordinates(lat, lon, language, coordinate_format="dd"):
             return f"{degrees}°{minutes}′{seconds}″{direction}"
 
         return (
-            f"{as_dms(lat, 'N', 'S')}, {as_dms(lon, 'E', 'W')}"
+            f"{as_dms(lat, north, south)}, {as_dms(lon, east, west)}"
         )
 
     return f"{label}: {lat:.4f}, {lon:.4f}"

@@ -54,7 +54,8 @@ pip install -r requirements.txt
 
 Koordinater vises som standard i desimalgrader (`--dd`). Bruk `--dms` for
 grader, minutter og sekunder uten etikett, eller `--no-coords` for å skjule
-dem. `--coords` slår dem på igjen.
+dem. Retningsbokstavene i DMS følger språkinnstillingen, for eksempel `Ø` på
+norsk. `--coords` slår koordinatene på igjen.
 
 ```sh
 python3 grefsenbot.py --dms
