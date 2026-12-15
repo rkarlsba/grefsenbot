@@ -394,6 +394,19 @@ WEATHER_SYMBOLS = {
     },
 }
 
+WEATHER_ICONS = {
+    "clearsky": "☀️",
+    "fair": "🌤️",
+    "partlycloudy": "⛅",
+    "cloudy": "☁️",
+    "fog": "🌫️",
+    "rain": "🌧️",
+    "lightrain": "🌦️",
+    "heavyrain": "🌧️",
+    "sleet": "🌨️",
+    "snow": "❄️",
+}
+
 
 # ----------------------------------------------------------------------
 # Stedsvise visdomsord
@@ -1036,6 +1049,18 @@ def translate_symbol(symbol: str, language: str):
     return translations.get(language, translations.get("en"))
 
 
+def format_weather_condition(symbol: str, language: str):
+    condition = translate_symbol(symbol, language)
+    if condition is None:
+        return None
+
+    icon = WEATHER_ICONS.get(clean_symbol(symbol))
+    if icon:
+        return f"{icon} {condition}"
+
+    return condition
+
+
 # ----------------------------------------------------------------------
 # Formatering av vær
 # ----------------------------------------------------------------------
@@ -1165,7 +1190,7 @@ def format_daily_forecast(place, target_date, entries, language):
         parts.append(f"{temperature:g} °C")
 
     if symbol:
-        condition = translate_symbol(symbol, language)
+        condition = format_weather_condition(symbol, language)
         if condition:
             parts.append(condition)
 
@@ -1274,7 +1299,9 @@ async def get_weather(
         logger.exception("Værdata feilet for %r", display_name)
         return None
 
-    condition = translate_symbol(symbol, language) if symbol else None
+    condition = (
+        format_weather_condition(symbol, language) if symbol else None
+    )
 
     weather = format_weather(
         display_name,
