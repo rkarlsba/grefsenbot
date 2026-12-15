@@ -513,7 +513,7 @@ PLACE_QUIPS = {
         "Flytt til byen!",
     ],
     "nesoddtangen": [
-        "Nes? Odde? Tange? Nesoddtangspisstupppikken!",
+        "Nesoddtangspisstupppikken!",
     ],
     "stokke": [
         "Du kunne jo valgt et bedre sted.",
@@ -1209,7 +1209,7 @@ def format_weather(
     match language:
         case "nn" | "no":
             if precipitation is not None:
-                bits.append(f"{precipitation:g} mm den neste timen")
+                bits.append(f"{precipitation:g} mm neste time")
             if wind is not None:
                 bits.append(f"vind {wind:g} m/s")
 
@@ -1221,7 +1221,7 @@ def format_weather(
 
         case "da":
             if precipitation is not None:
-                bits.append(f"{precipitation:g} mm den næste time")
+                bits.append(f"{precipitation:g} mm næste time")
             if wind is not None:
                 bits.append(f"vind {wind:g} m/s")
 
