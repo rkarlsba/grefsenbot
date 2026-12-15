@@ -423,6 +423,43 @@ WEATHER_SYMBOLS = {
     },
 }
 
+# MET-kodane har fleire variantar enn dei omsette grunnvilkåra under.
+WEATHER_SYMBOL_ALIASES = {
+    "lightrainshowers": "lightrain",
+    "rainshowers": "rain",
+    "heavyrainshowers": "heavyrain",
+    "lightrainshowersandthunder": "lightrain",
+    "rainshowersandthunder": "rain",
+    "heavyrainshowersandthunder": "heavyrain",
+    "lightrainandthunder": "lightrain",
+    "rainandthunder": "rain",
+    "heavyrainandthunder": "heavyrain",
+    "lightsleetshowers": "sleet",
+    "sleetshowers": "sleet",
+    "heavysleetshowers": "sleet",
+    "lightssleetshowersandthunder": "sleet",
+    "lightsleetshowersandthunder": "sleet",
+    "sleetshowersandthunder": "sleet",
+    "heavysleetshowersandthunder": "sleet",
+    "lightsleet": "sleet",
+    "heavysleet": "sleet",
+    "lightsleetandthunder": "sleet",
+    "sleetandthunder": "sleet",
+    "heavysleetandthunder": "sleet",
+    "lightsnowshowers": "snow",
+    "snowshowers": "snow",
+    "heavysnowshowers": "snow",
+    "lightssnowshowersandthunder": "snow",
+    "lightsnowshowersandthunder": "snow",
+    "snowshowersandthunder": "snow",
+    "heavysnowshowersandthunder": "snow",
+    "lightsnow": "snow",
+    "heavysnow": "snow",
+    "lightsnowandthunder": "snow",
+    "snowandthunder": "snow",
+    "heavysnowandthunder": "snow",
+}
+
 WEATHER_ICONS = {
     "clearsky": "☀️",
     "fair": "🌤️",
@@ -1094,6 +1131,7 @@ def clean_symbol(symbol: str):
 
 def translate_symbol(symbol: str, language: str):
     symbol = clean_symbol(symbol)
+    symbol = WEATHER_SYMBOL_ALIASES.get(symbol, symbol)
     translations = WEATHER_SYMBOLS.get(symbol)
 
     if not translations:
@@ -1107,7 +1145,17 @@ def format_weather_condition(symbol: str, language: str):
     if condition is None:
         return None
 
-    icon = WEATHER_ICONS.get(clean_symbol(symbol))
+    clean_weather_symbol = clean_symbol(symbol)
+    icon = (
+        "⛈️"
+        if "thunder" in clean_weather_symbol
+        else WEATHER_ICONS.get(
+            WEATHER_SYMBOL_ALIASES.get(
+                clean_weather_symbol,
+                clean_weather_symbol,
+            )
+        )
+    )
     if icon:
         return f"{icon} {condition}"
 
