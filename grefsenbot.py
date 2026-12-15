@@ -407,6 +407,20 @@ WEATHER_ICONS = {
     "snow": "❄️",
 }
 
+COORDINATE_LABELS = {
+    "nn": "koordinatar",
+    "no": "koordinater",
+    "sv": "koordinater",
+    "da": "koordinater",
+    "is": "hnit",
+    "en": "coordinates",
+    "sco": "coordinates",
+    "de": "Koordinaten",
+    "nl": "coördinaten",
+    "pl": "współrzędne",
+    "fi": "koordinaatit",
+}
+
 
 # ----------------------------------------------------------------------
 # Stedsvise visdomsord
@@ -1061,6 +1075,11 @@ def format_weather_condition(symbol: str, language: str):
     return condition
 
 
+def format_coordinates(lat, lon, language):
+    label = COORDINATE_LABELS.get(language, COORDINATE_LABELS["en"])
+    return f"{label}: {lat:.4f}, {lon:.4f}"
+
+
 # ----------------------------------------------------------------------
 # Formatering av vær
 # ----------------------------------------------------------------------
@@ -1281,7 +1300,10 @@ async def get_weather(
             if daily is None:
                 return None
 
-            return f"{daily} {country}"
+            response = f"{daily} {country}"
+            if forecast_day > 0:
+                response += f", {format_coordinates(lat, lon, language)}"
+            return response
 
         ts = timeseries[0]
         instant = ts["data"]["instant"]["details"]
