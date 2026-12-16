@@ -130,6 +130,14 @@ def configure_logging():
         const="dd",
         help="Vis koordinater i desimalgrader (standard)",
     )
+    coordinate_formats.add_argument(
+        "--dd-with-comma",
+        dest="coordinate_format",
+        action="store_const",
+        const="dd_comma",
+        help="Vis koordinater i desimalgrader med desimalkomma der "
+        "språket brukar det",
+    )
     parser.set_defaults(show_coords=True, coordinate_format="dd")
     args = parser.parse_args()
 
@@ -513,7 +521,7 @@ PLACE_QUIPS = {
         "Flytt til byen!",
     ],
     "nesoddtangen": [
-        "Nesoddtangspisstuppikken!",
+        "Nesoddtangsppikken!",
     ],
     "stokke": [
         "Du kunne jo valgt et bedre sted.",
@@ -1165,8 +1173,25 @@ def format_weather_condition(symbol: str, language: str):
     return condition
 
 
+# Språk som brukar desimalpunktum; alle andre får desimalkomma.
+DECIMAL_POINT_LANGUAGES = {"en", "sco"}
+
+
+def format_number(value, language, spec="g"):
+    text = format(value, spec)
+    if language in DECIMAL_POINT_LANGUAGES:
+        return text
+    return text.replace(".", ",")
+
+
 def format_coordinates(lat, lon, language, coordinate_format="dd"):
     label = COORDINATE_LABELS.get(language, COORDINATE_LABELS["en"])
+    if coordinate_format == "dd_comma":
+        lat_text = format_number(lat, language, ".4f")
+        lon_text = format_number(lon, language, ".4f")
+        # Semikolon skil verdiane når komma er desimalteikn.
+        separator = "; " if "," in lat_text + lon_text else ", "
+        return f"{label}: {lat_text}{separator}{lon_text}"
     if coordinate_format == "dms":
         north, south, east, west = DMS_DIRECTIONS.get(
             language,
@@ -1201,7 +1226,7 @@ def format_weather(
     precipitation,
     wind,
 ):
-    bits = [f"{temperature:g} °C"]
+    bits = [f"{format_number(temperature, language)} °C"]
 
     if condition:
         bits.append(condition)
@@ -1209,67 +1234,67 @@ def format_weather(
     match language:
         case "nn" | "no":
             if precipitation is not None:
-                bits.append(f"{precipitation:g} mm neste time")
+                bits.append(f"{format_number(precipitation, language)} mm neste time")
             if wind is not None:
-                bits.append(f"vind {wind:g} m/s")
+                bits.append(f"vind {format_number(wind, language)} m/s")
 
         case "sv":
             if precipitation is not None:
-                bits.append(f"{precipitation:g} mm nästa timme")
+                bits.append(f"{format_number(precipitation, language)} mm nästa timme")
             if wind is not None:
-                bits.append(f"vind {wind:g} m/s")
+                bits.append(f"vind {format_number(wind, language)} m/s")
 
         case "da":
             if precipitation is not None:
-                bits.append(f"{precipitation:g} mm næste time")
+                bits.append(f"{format_number(precipitation, language)} mm næste time")
             if wind is not None:
-                bits.append(f"vind {wind:g} m/s")
+                bits.append(f"vind {format_number(wind, language)} m/s")
 
         case "is":
             if precipitation is not None:
-                bits.append(f"{precipitation:g} mm næstu klukkustund")
+                bits.append(f"{format_number(precipitation, language)} mm næstu klukkustund")
             if wind is not None:
-                bits.append(f"vindur {wind:g} m/s")
+                bits.append(f"vindur {format_number(wind, language)} m/s")
 
         case "sco":
             if precipitation is not None:
-                bits.append(f"{precipitation:g} mm in the neist oor")
+                bits.append(f"{format_number(precipitation, language)} mm in the neist oor")
             if wind is not None:
-                bits.append(f"wind {wind:g} m/s")
+                bits.append(f"wind {format_number(wind, language)} m/s")
 
         case "de":
             if precipitation is not None:
-                bits.append(f"{precipitation:g} mm in der nächsten Stunde")
+                bits.append(f"{format_number(precipitation, language)} mm in der nächsten Stunde")
             if wind is not None:
-                bits.append(f"Wind {wind:g} m/s")
+                bits.append(f"Wind {format_number(wind, language)} m/s")
 
         case "nl":
             if precipitation is not None:
-                bits.append(f"{precipitation:g} mm in het komende uur")
+                bits.append(f"{format_number(precipitation, language)} mm in het komende uur")
             if wind is not None:
-                bits.append(f"wind {wind:g} m/s")
+                bits.append(f"wind {format_number(wind, language)} m/s")
 
         case "pl":
             if precipitation is not None:
                 bits.append(
-                    f"{precipitation:g} mm w ciągu najbliższej godziny"
+                    f"{format_number(precipitation, language)} mm w ciągu najbliższej godziny"
                 )
             if wind is not None:
-                bits.append(f"wiatr {wind:g} m/s")
+                bits.append(f"wiatr {format_number(wind, language)} m/s")
 
         case "fi":
             if precipitation is not None:
                 bits.append(
-                    f"{precipitation:g} mm seuraavan tunnin aikana"
+                    f"{format_number(precipitation, language)} mm seuraavan tunnin aikana"
                 )
             if wind is not None:
-                bits.append(f"tuuli {wind:g} m/s")
+                bits.append(f"tuuli {format_number(wind, language)} m/s")
 
         case _:
             if precipitation is not None:
-                bits.append(f"{precipitation:g} mm in the next hour")
+                bits.append(f"{format_number(precipitation, language)} mm in the next hour")
             if wind is not None:
-                bits.append(f"wind {wind:g} m/s")
+                bits.append(f"wind {format_number(wind, language)} m/s")
 
     return f"{place}: " + ", ".join(bits)
 
@@ -1315,7 +1340,7 @@ def format_daily_forecast(place, target_date, entries, language):
     parts = []
 
     if temperature is not None:
-        parts.append(f"{temperature:g} °C")
+        parts.append(f"{format_number(temperature, language)} °C")
 
     if symbol:
         condition = format_weather_condition(symbol, language)
@@ -1351,11 +1376,11 @@ def format_daily_forecast(place, target_date, entries, language):
 
     if precipitation is not None:
         unit = precipitation_units.get(language, precipitation_units["en"])
-        parts.append(f"{precipitation:g} {unit}")
+        parts.append(f"{format_number(precipitation, language)} {unit}")
 
     if wind is not None:
         label = wind_labels.get(language, wind_labels["en"])
-        parts.append(f"{label} {wind:g} m/s")
+        parts.append(f"{label} {format_number(wind, language)} m/s")
 
     if not parts:
         return None

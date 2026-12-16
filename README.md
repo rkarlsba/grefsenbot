@@ -57,6 +57,11 @@ grader, minutter og sekunder uten etikett, eller `--no-coords` for å skjule
 dem. Retningsbokstavene i DMS følger språkinnstillingen, for eksempel `Ø` på
 norsk. `--coords` slår koordinatene på igjen.
 
+Temperatur, nedbør og vind vises med desimalkomma, unntatt på engelsk og
+skotsk, som bruker punktum. Koordinatene bruker punktum som standard, slik at
+klikk-til-kart fungerer i MeshCore-klienten. `--dd-with-comma` gir
+desimalkomma også i koordinatene, med semikolon mellom verdiene.
+
 ```sh
 python3 grefsenbot.py --dms
 ```
