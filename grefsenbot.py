@@ -41,6 +41,21 @@ LOCAL_TIMEZONE = None
 CHANNELS = {}
 # Path hash size in bytes (1-3). None leaves the radio's setting untouched.
 PATH_HASH_SIZE = None
+# Node name shown in contact lists. None leaves the radio's name untouched.
+ADVERT_NAME = None
+ADVERT_ON_STARTUP = True
+# True floods the advert through the mesh; False reaches direct neighbours only.
+ADVERT_FLOOD = True
+# Hours between periodic adverts. None or 0 disables periodic adverts.
+ADVERT_INTERVAL_HOURS = 12
+# File logging. LOG_DIR None disables all log files.
+LOG_DIR = "~/.local/state/grefsenbot"
+LOG_LEVEL = "INFO"
+LOG_SYSTEM = True
+LOG_CHANNELS = True
+LOG_DIRECT = True
+# Bot-side contact list (JSON). None disables it.
+CONTACTS_FILE = "~/.local/state/grefsenbot/contacts.json"
 
 logger = logging.getLogger("grefsenbot")
 
@@ -58,6 +73,9 @@ def find_config():
 
 def load_config(config_path=None):
     global USER_AGENT, HOST, PORT, LOCAL_TIMEZONE, CHANNELS, PATH_HASH_SIZE
+    global ADVERT_NAME, ADVERT_ON_STARTUP, ADVERT_FLOOD, ADVERT_INTERVAL_HOURS
+    global LOG_DIR, LOG_LEVEL, LOG_SYSTEM, LOG_CHANNELS, LOG_DIRECT
+    global CONTACTS_FILE
 
     if config_path is None:
         config_path = find_config()
@@ -79,6 +97,22 @@ def load_config(config_path=None):
     LOCAL_TIMEZONE = config.LOCAL_TIMEZONE
     CHANNELS = config.CHANNELS
     PATH_HASH_SIZE = getattr(config, "PATH_HASH_SIZE", None)
+    ADVERT_NAME = getattr(config, "ADVERT_NAME", ADVERT_NAME)
+    ADVERT_ON_STARTUP = getattr(config, "ADVERT_ON_STARTUP", ADVERT_ON_STARTUP)
+    ADVERT_FLOOD = getattr(config, "ADVERT_FLOOD", ADVERT_FLOOD)
+    ADVERT_INTERVAL_HOURS = getattr(
+        config,
+        "ADVERT_INTERVAL_HOURS",
+        ADVERT_INTERVAL_HOURS,
+    )
+    LOG_DIR = getattr(config, "LOG_DIR", LOG_DIR)
+    LOG_LEVEL = getattr(config, "LOG_LEVEL", LOG_LEVEL)
+    LOG_SYSTEM = getattr(config, "LOG_SYSTEM", LOG_SYSTEM)
+    LOG_CHANNELS = getattr(config, "LOG_CHANNELS", LOG_CHANNELS)
+    LOG_DIRECT = getattr(config, "LOG_DIRECT", LOG_DIRECT)
+    CONTACTS_FILE = getattr(config, "CONTACTS_FILE", CONTACTS_FILE)
+
+    configure_file_logging()
 
     logger.info("Brukar konfigurasjonsfila %s", config_path)
 
@@ -181,6 +215,149 @@ def configure_logging():
         logger.addHandler(console_handler)
 
     return args
+
+
+def configure_file_logging():
+    if not LOG_DIR:
+        return
+
+    log_dir = Path(LOG_DIR).expanduser()
+    log_dir.mkdir(parents=True, exist_ok=True)
+
+    level = logging.getLevelName(str(LOG_LEVEL).upper())
+    if not isinstance(level, int):
+        raise ValueError(f"Ugyldig LOG_LEVEL: {LOG_LEVEL!r}")
+
+    def file_handler(filename, fmt):
+        # WatchedFileHandler reopens the file after logrotate moves it.
+        handler = logging.handlers.WatchedFileHandler(
+            log_dir / filename,
+            encoding="utf-8",
+        )
+        handler.setFormatter(logging.Formatter(fmt))
+        return handler
+
+    if LOG_SYSTEM:
+        handler = file_handler(
+            "system.log",
+            "%(asctime)s [%(process)d] %(levelname)s: %(message)s",
+        )
+        handler.setLevel(level)
+        logger.addHandler(handler)
+
+
+# Traffic logs: one file per channel or DM peer under {LOG_DIR}/chat/.
+# These loggers write only to their own files, never to syslog/console.
+chat_loggers = {}
+
+
+def chat_log_filename(name: str, is_channel: bool) -> str:
+    name = unicodedata.normalize("NFC", name).strip().casefold()
+    if not is_channel:
+        # Keep DM files from clashing with "#channel" files.
+        name = name.lstrip("#")
+    name = re.sub(r"[^\w#.+-]+", "_", name).strip("._") or "unknown"
+    return f"{name}.log"
+
+
+def chat_log(name: str, is_channel: bool, message: str, *log_args):
+    if not LOG_DIR or not (LOG_CHANNELS if is_channel else LOG_DIRECT):
+        return
+
+    filename = chat_log_filename(name, is_channel)
+    chat_logger = chat_loggers.get(filename)
+
+    if chat_logger is None:
+        chat_dir = Path(LOG_DIR).expanduser() / "chat"
+        chat_dir.mkdir(parents=True, exist_ok=True)
+        chat_logger = logging.getLogger(f"grefsenbot.chat.{filename}")
+        chat_logger.setLevel(logging.INFO)
+        chat_logger.propagate = False
+        handler = logging.handlers.WatchedFileHandler(
+            chat_dir / filename,
+            encoding="utf-8",
+        )
+        handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+        chat_logger.addHandler(handler)
+        chat_loggers[filename] = chat_logger
+
+    chat_logger.info(message, *log_args)
+
+
+# ----------------------------------------------------------------------
+# Kontaktliste
+# ----------------------------------------------------------------------
+
+# Keyed by full public key (hex). Unlike the radio's own contact table this
+# has no size limit and survives restarts when CONTACTS_FILE is set.
+contacts = {}
+
+
+def load_contacts():
+    if not CONTACTS_FILE:
+        return
+
+    path = Path(CONTACTS_FILE).expanduser()
+    if not path.is_file():
+        return
+
+    try:
+        contacts.update(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        logger.exception("Kunne ikkje lese kontaktlista %s", path)
+        return
+
+    logger.info("Lasta %d kontaktar frå %s", len(contacts), path)
+
+
+def save_contacts():
+    if not CONTACTS_FILE:
+        return
+
+    path = Path(CONTACTS_FILE).expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+
+    try:
+        tmp_path.write_text(
+            json.dumps(contacts, ensure_ascii=False, indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
+        tmp_path.replace(path)
+    except OSError:
+        logger.exception("Kunne ikkje skrive kontaktlista %s", path)
+
+
+def remember_contact(contact) -> bool:
+    """Merge a contact into the list. Returns True if anything changed."""
+    public_key = contact.get("public_key") if contact else None
+    if not public_key:
+        return False
+
+    known = contacts.get(public_key, {})
+    merged = {**known, **contact}
+    merged.setdefault("first_seen", int(datetime.now().timestamp()))
+
+    if merged == known:
+        return False
+
+    if not known:
+        logger.info(
+            "Ny kontakt: %r [%s]",
+            merged.get("adv_name"),
+            public_key[:12],
+        )
+
+    contacts[public_key] = merged
+    return True
+
+
+def find_contact_by_prefix(prefix: str):
+    prefix = prefix.lower()
+    for public_key, contact in contacts.items():
+        if public_key.startswith(prefix):
+            return contact
+    return None
 
 # ----------------------------------------------------------------------
 # Korttidshukommelse
@@ -1524,6 +1701,38 @@ async def configure_path_hash_size(mc):
     )
 
 
+async def configure_name(mc):
+    if not ADVERT_NAME:
+        return
+
+    result = await mc.commands.set_name(ADVERT_NAME)
+
+    if result.type == EventType.ERROR:
+        raise RuntimeError(
+            f"Kunne ikke setje nodenamn til {ADVERT_NAME!r}: {result.payload}"
+        )
+
+    logger.info("Nodenamn er %r", ADVERT_NAME)
+
+
+async def send_advert(mc):
+    result = await mc.commands.send_advert(flood=ADVERT_FLOOD)
+
+    if result.type == EventType.ERROR:
+        logger.error("Advert feila: %r", result.payload)
+    else:
+        logger.info("Sende %s", "flood-advert" if ADVERT_FLOOD else "lokal advert")
+
+
+async def periodic_adverts(mc, interval_hours):
+    while True:
+        await asyncio.sleep(interval_hours * 3600)
+        try:
+            await send_advert(mc)
+        except Exception:
+            logger.exception("Periodisk advert feila")
+
+
 async def main(args):
     logger.info("Kobler til openHop på [%s]:%s ...", HOST, PORT)
 
@@ -1535,6 +1744,7 @@ async def main(args):
         return
 
     await configure_path_hash_size(mc)
+    await configure_name(mc)
 
     # Public på slot 0 røres ikke.
     # Hashtag-kanalene konfigureres eksplisitt.
@@ -1574,6 +1784,7 @@ async def main(args):
             )
         else:
             logger.debug("TX %s: %s", CHANNELS[channel_idx], text)
+            chat_log(CHANNELS[channel_idx], True, "TX grefsenbot: %s", text)
             channel_history[channel_idx].append(
                 {
                     "sender": "grefsenbot",
@@ -1599,6 +1810,8 @@ async def main(args):
 
         sender, message = text.split(": ", 1)
 
+        chat_log(CHANNELS[channel_idx], True, "RX %s: %s", sender, message)
+
         channel_history[channel_idx].append(
             {
                 "sender": sender,
@@ -1616,17 +1829,21 @@ async def main(args):
             f"{sender!r}: {command!r}"
         )
 
+        await handle_command(
+            command,
+            sender,
+            lambda text: reply(channel_idx, text),
+            CHANNELS[channel_idx],
+        )
+
+    async def handle_command(command, sender, respond, where):
         # Spark / kick
         is_kick, target, kick_language = kick_request(command)
 
         if is_kick:
             if target is None:
-                await reply(
-                    channel_idx,
-                    KICK_MISSING.get(
-                        kick_language,
-                        KICK_MISSING["en"],
-                    ),
+                await respond(
+                    KICK_MISSING.get(kick_language, KICK_MISSING["en"])
                 )
                 return
 
@@ -1635,22 +1852,15 @@ async def main(args):
                 KICK_REPLIES["en"],
             )
 
-            await reply(
-                channel_idx,
-                template.format(target=target),
-            )
+            await respond(template.format(target=target))
             return
 
         # Kjeldekode
         is_source, source_language = source_request(command)
 
         if is_source:
-            await reply(
-                channel_idx,
-                SOURCE_REPLIES.get(
-                    source_language,
-                    SOURCE_REPLIES["en"],
-                ),
+            await respond(
+                SOURCE_REPLIES.get(source_language, SOURCE_REPLIES["en"])
             )
             return
 
@@ -1661,10 +1871,7 @@ async def main(args):
 
         if is_weather:
             if place is None:
-                await reply(
-                    channel_idx,
-                    NO_LOCATION.get(language, NO_LOCATION["en"]),
-                )
+                await respond(NO_LOCATION.get(language, NO_LOCATION["en"]))
                 return
 
             forecast = await get_weather(
@@ -1678,7 +1885,7 @@ async def main(args):
             logger.info(
                 "Værforespørsel frå %s i %s: stad=%r, dag=%r, svar=%r",
                 sender,
-                CHANNELS[channel_idx],
+                where,
                 place,
                 forecast_day,
                 forecast,
@@ -1690,79 +1897,76 @@ async def main(args):
                 if quip:
                     forecast = f"{forecast} {quip}"
 
-                await reply(channel_idx, forecast)
+                await respond(forecast)
 
             return
 
         # Andre kommandoer
         if command.casefold().strip() == "halló":
-            await reply(channel_idx, f"Halló {sender}!")
+            await respond(f"Halló {sender}!")
             return
 
         cmd = normalize_command_text(command.strip())
 
         match cmd:
             case "teisen" | "theisen":
-                await reply(
-                    channel_idx,
-                    "https://www.youtube.com/watch?v=cFP86wAvp-8",
-                )
+                await respond("https://www.youtube.com/watch?v=cFP86wAvp-8")
 
             case "ping":
-                await reply(channel_idx, "pong")
+                await respond("pong")
 
             case "pang":
-                await reply(channel_idx, "🔫💥")
+                await respond("🔫💥")
 
             case "jalla":
-                await reply(channel_idx, "JALLA! JALLA! https://www.imdb.com/title/tt0269389/")
+                await respond("JALLA! JALLA! https://www.imdb.com/title/tt0269389/")
 
             # Norsk
             case "hei" | "heisann" | "hallo":
-                await reply(channel_idx, f"Hei {sender}!")
+                await respond(f"Hei {sender}!")
 
             # Svensk
             case "hej" | "halla":
-                await reply(channel_idx, f"Hej {sender}!")
+                await respond(f"Hej {sender}!")
 
             # Dansk
             case "dav" | "goddag":
-                await reply(channel_idx, f"Dav {sender}!")
+                await respond(f"Dav {sender}!")
 
             # Islandsk
             case "hae":
-                await reply(channel_idx, f"Halló {sender}!")
+                await respond(f"Halló {sender}!")
 
             # Engelsk
             case "hello" | "hi":
-                await reply(channel_idx, f"Hello {sender}!")
+                await respond(f"Hello {sender}!")
 
             # Scots
             case "hullo":
-                await reply(channel_idx, f"Hullo {sender}! Aye.")
+                await respond(f"Hullo {sender}! Aye.")
 
             # Tysk
             case "moin" | "guten tag":
-                await reply(channel_idx, f"Moin {sender}!")
+                await respond(f"Moin {sender}!")
 
             # Nederlandsk
             case "hoi" | "goedendag":
-                await reply(channel_idx, f"Hoi {sender}!")
+                await respond(f"Hoi {sender}!")
 
             # Polsk
             case "cześć" | "czesc" | "hejka":
-                await reply(channel_idx, f"Cześć {sender}!")
+                await respond(f"Cześć {sender}!")
 
             # Finsk
             case "moi" | "terve":
-                await reply(channel_idx, f"Moi {sender}!")
+                await respond(f"Moi {sender}!")
 
             case _ if lookup_command_word(cmd, HELP_WORDS) is not None:
                 messages = help_messages(
                     lookup_command_word(cmd, HELP_WORDS)
                 )
                 for help_message in messages:
-                    await reply(channel_idx, help_message)
+                    await respond(help_message)
 
             # Ukjent kommando: vær stille.
             case _:
@@ -1773,13 +1977,116 @@ async def main(args):
         on_channel_message,
     )
 
+    def contact_label(contact, fallback):
+        name = (contact or {}).get("adv_name")
+        return f"{name} [{fallback}]" if name else f"[{fallback}]"
+
+    def dm_log_name(contact, prefix):
+        return (contact or {}).get("adv_name") or prefix
+
+    async def send_direct(contact, prefix: str, text: str):
+        result = await mc.commands.send_msg(contact, text)
+        label = contact_label(contact, prefix)
+
+        if result.type == EventType.ERROR:
+            logger.error("DM-TX-feil til %s: %r", label, result.payload)
+        else:
+            logger.debug("DM-TX %s: %s", label, text)
+            chat_log(dm_log_name(contact, prefix), False, "TX grefsenbot: %s", text)
+
+    async def on_direct_message(event):
+        payload = event.payload
+
+        if not isinstance(payload, dict):
+            return
+
+        prefix = payload.get("pubkey_prefix") or ""
+        text = payload.get("text") or ""
+        contact = (
+            mc.get_contact_by_key_prefix(prefix)
+            or find_contact_by_prefix(prefix)
+        )
+        label = contact_label(contact, prefix)
+
+        chat_log(dm_log_name(contact, prefix), False, "RX %s: %s", label, text)
+
+        # Signed and CLI messages are not chat; don't answer them.
+        if payload.get("txt_type", 0) != 0 or contact is None:
+            if contact is None:
+                logger.warning("DM frå ukjend avsendar %s", prefix)
+            return
+
+        # The comma prefix is optional in DMs.
+        command = parse_command(text) or text.strip()
+        if not command:
+            return
+
+        sender = contact.get("adv_name") or prefix
+        logger.info("DM-RX %r: %r", label, command)
+
+        await handle_command(
+            command,
+            sender,
+            lambda reply_text: send_direct(contact, prefix, reply_text),
+            f"DM {label}",
+        )
+
+    mc.subscribe(
+        EventType.CONTACT_MSG_RECV,
+        on_direct_message,
+    )
+
+    async def sync_contacts():
+        await mc.ensure_contacts(follow=True)
+        changed = False
+        for contact in mc.contacts.values():
+            changed |= remember_contact(contact)
+        if changed:
+            save_contacts()
+
+    async def on_new_contact(event):
+        # Only pushed when the radio does not auto-add contacts.
+        if remember_contact(event.payload):
+            save_contacts()
+
+    async def on_contact_change(event):
+        try:
+            await sync_contacts()
+        except Exception:
+            logger.exception("Kunne ikkje oppdatere kontaktlista")
+
+    load_contacts()
+    await sync_contacts()
+    logger.info("Kontaktlista har %d kontaktar", len(contacts))
+
+    mc.subscribe(EventType.NEW_CONTACT, on_new_contact)
+    mc.subscribe(EventType.ADVERTISEMENT, on_contact_change)
+    mc.subscribe(EventType.PATH_UPDATE, on_contact_change)
+
     await mc.start_auto_message_fetching()
+
+    if ADVERT_ON_STARTUP:
+        await send_advert(mc)
+
+    advert_task = None
+    if ADVERT_INTERVAL_HOURS:
+        if ADVERT_INTERVAL_HOURS < 0:
+            raise ValueError(
+                "ADVERT_INTERVAL_HOURS kan ikkje vere negativ, ikkje "
+                f"{ADVERT_INTERVAL_HOURS!r}"
+            )
+        advert_task = asyncio.create_task(
+            periodic_adverts(mc, ADVERT_INTERVAL_HOURS)
+        )
+        logger.info("Sender advert kvar %s. time", ADVERT_INTERVAL_HOURS)
 
     try:
         while True:
             await asyncio.sleep(3600)
 
     finally:
+        if advert_task is not None:
+            advert_task.cancel()
         await mc.disconnect()
 
 

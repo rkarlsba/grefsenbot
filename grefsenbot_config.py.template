@@ -23,6 +23,24 @@ PORT = 5234
 LOCAL_TIMEZONE = ZoneInfo("Europe/London")
 PATH_HASH_SIZE = 2
 
+# Adverts make the bot show up in other nodes' contact lists.
+ADVERT_NAME = "mybot"               # None leaves the radio's name untouched
+ADVERT_ON_STARTUP = True
+ADVERT_FLOOD = True                 # False reaches direct neighbours only
+ADVERT_INTERVAL_HOURS = 12          # None or 0 disables periodic adverts
+
+# File logging. The system log goes to LOG_DIR/system.log. Chat traffic goes
+# to LOG_DIR/chat/, one file per channel (#bot.log) and DM peer (la8pv.log).
+LOG_DIR = "~/.local/state/grefsenbot"   # None disables all log files
+LOG_LEVEL = "INFO"                      # DEBUG, INFO, WARNING, ERROR
+LOG_SYSTEM = True                       # system.log
+LOG_CHANNELS = True                     # chat/#channel.log
+LOG_DIRECT = True                       # chat/<name>.log
+
+# The bot's own contact list, built from received adverts. Not limited by the
+# radio's contact table and kept across restarts. None disables it.
+CONTACTS_FILE = "~/.local/state/grefsenbot/contacts.json"
+
 CHANNELS = {
     0: "Public",
     1: "#bot",
