@@ -71,6 +71,35 @@ def find_config():
     )
 
 
+def channel_slots(channels):
+    """Map a plain list of channel names to radio slots.
+
+    "Public" always uses slot 0, which is never reconfigured. Hashtag channels
+    get slots 1, 2, ... in list order. A dict {slot: name} is accepted as-is.
+    """
+    if isinstance(channels, dict):
+        return dict(channels)
+
+    slots = {}
+    next_slot = 1
+
+    for name in channels:
+        if name.casefold() == "public":
+            slots[0] = "Public"
+        elif name.startswith("#"):
+            if name in slots.values():
+                continue
+            slots[next_slot] = name
+            next_slot += 1
+        else:
+            sys.exit(
+                f"Ugyldig kanal {name!r} i CHANNELS: berre \"Public\" og "
+                "#hashtag-kanalar er støtta"
+            )
+
+    return dict(sorted(slots.items()))
+
+
 def load_config(config_path=None):
     global USER_AGENT, HOST, PORT, LOCAL_TIMEZONE, CHANNELS, PATH_HASH_SIZE
     global ADVERT_NAME, ADVERT_ON_STARTUP, ADVERT_FLOOD, ADVERT_INTERVAL_HOURS
@@ -95,7 +124,7 @@ def load_config(config_path=None):
     HOST = config.HOST
     PORT = config.PORT
     LOCAL_TIMEZONE = config.LOCAL_TIMEZONE
-    CHANNELS = config.CHANNELS
+    CHANNELS = channel_slots(config.CHANNELS)
     PATH_HASH_SIZE = getattr(config, "PATH_HASH_SIZE", None)
     ADVERT_NAME = getattr(config, "ADVERT_NAME", ADVERT_NAME)
     ADVERT_ON_STARTUP = getattr(config, "ADVERT_ON_STARTUP", ADVERT_ON_STARTUP)

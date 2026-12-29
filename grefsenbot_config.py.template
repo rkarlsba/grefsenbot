@@ -41,9 +41,11 @@ LOG_DIRECT = True                       # chat/<name>.log
 # radio's contact table and kept across restarts. None disables it.
 CONTACTS_FILE = "~/.local/state/grefsenbot/contacts.json"
 
-CHANNELS = {
-    0: "Public",
-    1: "#bot",
-    2: "#test",
-}
+# Channels to listen on. "Public" uses radio slot 0; hashtag channels get
+# slots 1, 2, ... in list order.
+CHANNELS = [
+    "Public",
+    "#bot",
+    "#test",
+]
 

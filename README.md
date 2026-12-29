@@ -41,12 +41,12 @@ LOG_DIRECT = True                                   # chat/<navn>.log
 
 CONTACTS_FILE = "~/.local/state/grefsenbot/contacts.json"  # Botens kontaktliste; None slår av
 
-CHANNELS = {
-    0: "Public",
-    1: "#noe",
-    2: "#rart",
-    3: "#bla",
-}
+CHANNELS = [
+    "Public",
+    "#noe",
+    "#rart",
+    "#bla",
+]
 ```
 
 Lag et python virtual environment:
@@ -62,6 +62,15 @@ Installér nødvendige biblioteker
 pip install --upgrade pip
 pip install -r requirements.txt
 ```
+
+## Kanaler
+
+`CHANNELS` er ei enkel liste med kanalnavn. `"Public"` bruker alltid plass 0
+i radioen og endres ikke. Hashtag-kanalene får plass 1, 2, 3 … i den
+rekkefølgen de står i lista, og settes opp på nytt hver gang boten starter.
+Rekkefølgen har altså ingen betydning utover hvilken plass i radioen de havner
+på. Utelater du `"Public"`, lytter ikke boten der. Den gamle formen
+`{0: "Public", 1: "#bot"}` virker fortsatt.
 
 ## Adverts
 
