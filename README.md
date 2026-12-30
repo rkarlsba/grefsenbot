@@ -90,6 +90,14 @@ Boten svarer på direktemeldinger med de samme kommandoene som i kanalene.
 Komma foran kommandoen er valgfritt i direktemeldinger, så både `ping` og
 `,ping` virker.
 
+## Kommandoer via navn
+
+I stedet for komma kan du starte meldingen med botens navn, for eksempel
+`@grefsenbot vær oslo i morra`. Både `@navn`, `@[navn]` (slik MeshCore-appen
+lager omtaler) og bare `navn` virker, med eller uten `:` eller `,` etter.
+Boten kjenner seg igjen som `grefsenbot`, `ADVERT_NAME` og navnet radioen
+melder.
+
 ## Logging
 
 I tillegg til syslog (og terminal med `-v`) kan boten logge til filer i

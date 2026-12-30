@@ -962,15 +962,38 @@ def hashtag_secret(name: str) -> bytes:
 # Kommandoer
 # ----------------------------------------------------------------------
 
+BOT_NAMES = {"grefsenbot"}
+
+
+def strip_bot_name(message: str):
+    """Fjern «@namn», «@[namn]» eller «namn» (med valfri : eller ,) først."""
+
+    for name in sorted(BOT_NAMES, key=len, reverse=True):
+        match = re.match(
+            rf"@?(?:\[{re.escape(name)}\]|{re.escape(name)})(?=[\s,:]|$)[\s,:]*",
+            message,
+            re.IGNORECASE,
+        )
+        if match:
+            return message[match.end():]
+
+    return None
+
+
 def parse_command(message: str):
-    """Bare komma som prefiks aktiverer kommandoer."""
+    """Komma som prefiks eller botnamnet aktiverer kommandoer."""
 
     message = message.strip()
 
-    if not message.startswith(","):
+    if message.startswith(","):
+        command = message[1:].strip()
+        return command or None
+
+    rest = strip_bot_name(message)
+    if rest is None:
         return None
 
-    command = message[1:].strip()
+    command = rest.strip().removeprefix(",").strip()
     return command or None
 
 
@@ -1774,6 +1797,11 @@ async def main(args):
 
     await configure_path_hash_size(mc)
     await configure_name(mc)
+
+    for name in (ADVERT_NAME, (mc.self_info or {}).get("name")):
+        if name:
+            BOT_NAMES.add(name.strip())
+    logger.info("Svarar på namna %s", ", ".join(sorted(BOT_NAMES)))
 
     # Public på slot 0 røres ikke.
     # Hashtag-kanalene konfigureres eksplisitt.
