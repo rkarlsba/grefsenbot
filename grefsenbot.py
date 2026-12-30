@@ -755,7 +755,30 @@ def place_quip(place: str):
 
 
 # ----------------------------------------------------------------------
-# Spark / kick
+# Kallenamn på stader
+# ----------------------------------------------------------------------
+
+PLACE_NICKNAMES = {
+    "barteby": "Trondheim",
+    "freksta": "Fredrikstad",
+    "frekksta": "Fredrikstad",
+    "frekstad": "Fredrikstad",
+    "frekkstad": "Fredrikstad",
+    "vinger": "Kongsvinger",
+}
+
+
+def resolve_place_nickname(place):
+    if not place:
+        return place
+
+    name, sep, rest = place.partition(",")
+    real_name = PLACE_NICKNAMES.get(name.strip().casefold())
+
+    if real_name is None:
+        return place
+
+    return real_name + sep + rest
 # ----------------------------------------------------------------------
 
 KICK_WORDS = {
@@ -1255,7 +1278,7 @@ def weather_request(command: str):
         place, forecast_day = parse_forecast_day(
             place_text
         )
-        return True, place or None, language, forecast_day
+        return True, resolve_place_nickname(place) or None, language, forecast_day
 
     # Se etter et kjent værord inne i setningen.
     language = None
@@ -1291,7 +1314,7 @@ def weather_request(command: str):
         place, forecast_day = parse_forecast_day(
             match.group(1).strip()
         )
-        return True, place or None, language, forecast_day
+        return True, resolve_place_nickname(place) or None, language, forecast_day
 
     return True, None, language, None
 
