@@ -1215,6 +1215,24 @@ def parse_forecast_day(text: str):
 # Værkommando
 # ----------------------------------------------------------------------
 
+PLACE_PREPOSITIONS = (
+    "i", "på", "ved", "for", "rundt", "nær", "omkring", "utenfor",  # no/nn
+    "vid", "för", "kring", "runt", "nära",                          # sv
+    "í", "á", "við", "fyrir",                                       # is
+    "in", "at", "on", "near", "around", "by",                       # en
+    "fur", "aboot",                                                 # sco
+    "im", "bei", "für", "auf", "um",                                # de
+    "bij", "op", "voor", "rond",                                    # nl
+    "w", "we", "na", "przy", "dla", "koło",                         # pl
+    "ì",
+)
+
+PLACE_PREPOSITION_PATTERN = "|".join(
+    re.escape(word)
+    for word in sorted(PLACE_PREPOSITIONS, key=len, reverse=True)
+)
+
+
 def weather_request(command: str):
     words = command.strip().split()
 
@@ -1228,7 +1246,7 @@ def weather_request(command: str):
     if language is not None:
         place_text = " ".join(words[1:]).strip()
         place_match = re.match(
-            r"^(?:i|in|í|ì|w|we)\s+(.+)$",
+            rf"^(?:{PLACE_PREPOSITION_PATTERN})\s+(.+)$",
             place_text,
             re.IGNORECASE,
         )
@@ -1261,6 +1279,10 @@ def weather_request(command: str):
     # «what is the weather in Edinburgh».
     match = re.search(
         r"\b(?:i|in|í|ì|w|we)\s+(.+)$",
+        command,
+        re.IGNORECASE,
+    ) or re.search(
+        rf"(?<!\w)(?:{PLACE_PREPOSITION_PATTERN})\s+(.+)$",
         command,
         re.IGNORECASE,
     )
