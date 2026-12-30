@@ -1152,18 +1152,55 @@ WEEKDAYS = {
 }
 
 
+NUMBER_WORDS = {
+    # Norsk, svensk, dansk
+    "en": 1, "ei": 1, "ein": 1, "eitt": 1, "ett": 1, "et": 1,
+    "to": 2, "två": 2, "tre": 3, "fire": 4, "fyra": 4, "fem": 5,
+    "seks": 6, "sex": 6, "sju": 7, "syv": 7, "åtte": 8, "åtta": 8,
+    "otte": 8, "ni": 9, "nio": 9, "ti": 10, "tio": 10, "elleve": 11,
+    "elva": 11, "tolv": 12,
+    # Engelsk
+    "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4,
+    "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12,
+    # Tysk
+    "eine": 1, "einer": 1, "einem": 1, "zwei": 2, "drei": 3, "vier": 4,
+    "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8, "neun": 9, "zehn": 10,
+    "elf": 11, "zwölf": 12,
+    # Nederlandsk
+    "een": 1, "één": 1, "twee": 2, "drie": 3, "vijf": 5, "zes": 6,
+    "zeven": 7, "negen": 9, "tien": 10, "twaalf": 12,
+    # «Et par» o.l. regnes som 2
+    "et par": 2, "etpar": 2, "eit par": 2, "ett par": 2, "ettpar": 2,
+    "a couple of": 2, "couple of": 2, "a couple": 2,
+    "ein paar": 2, "een paar": 2,
+}
+
+NUMBER_PATTERN = "(\\d+|" + "|".join(
+    re.escape(word)
+    for word in sorted(NUMBER_WORDS, key=len, reverse=True)
+) + ")"
+
+
+def parse_number(text: str) -> int:
+    return int(text) if text.isdigit() else NUMBER_WORDS[text]
+
+
 def parse_forecast_day(text: str):
     """
-    Returnerer (stedsnavn, antall dager fram).
+    Returnerer (stedsnavn, når). «når» er None (no), antall dager fram
+    (int) eller en timedelta for timer fram.
 
     Eksempler:
         Oslo i dag
         Oslo i morgon
         Oslo i morra
         Oslo om 3 dagar
+        Oslo om tre timer
         Oslo på fredag
         Oslo tomorrow
         Oslo in 3 days
+        Oslo in 2 hours
         Oslo jutro
         Oslo huomenna
         Oslo á morgun
@@ -1201,9 +1238,32 @@ def parse_forecast_day(text: str):
         if folded.endswith(phrase):
             return text[:-len(phrase)].strip(" ,"), 1
 
+    relative_hour_patterns = (
+        # Norsk, svensk, dansk, engelsk, tysk, nederlandsk
+        rf"\b(?:om|in|over)\s+{NUMBER_PATTERN}\s*"
+        r"(?:timer|timar|timmar|timmer|timme|time|stunden|stunde|uur|"
+        r"hours?|hrs?|h|t)\s*$",
+
+        # Islandsk: eftir 3 klukkustundir / tíma
+        r"\beftir\s+(\d+)\s+(?:klukkustund(?:ir)?|klst\.?|tíma)\s*$",
+
+        # Polsk: za 3 godziny / godzin / godzinę
+        r"\bza\s+(\d+)\s+godzin[yę]?\s*$",
+
+        # Finsk: 3 tunnin päästä
+        r"\b(\d+)\s+tunnin\s+päästä\s*$",
+    )
+
+    for pattern in relative_hour_patterns:
+        match = re.search(pattern, folded)
+        if match:
+            hours = parse_number(match.group(1))
+            place = text[:match.start()].strip(" ,")
+            return place, timedelta(hours=hours)
+
     relative_day_patterns = (
         # Norsk bokmål/nynorsk, svensk, dansk, engelsk, tysk, nederlandsk
-        r"\b(?:om|in|over)\s+(\d+)\s+"
+        rf"\b(?:om|in|over)\s+{NUMBER_PATTERN}\s+"
         r"(?:dag|dage|dager|dagar|dagen|dagene|days?|tage|tagen)\s*$",
 
         # Islandsk: eftir 3 daga
@@ -1219,7 +1279,7 @@ def parse_forecast_day(text: str):
     for pattern in relative_day_patterns:
         match = re.search(pattern, folded)
         if match:
-            days = int(match.group(1))
+            days = parse_number(match.group(1))
             place = text[:match.start()].strip(" ,")
             return place, days
 
@@ -1701,7 +1761,7 @@ async def get_weather(
         data = await asyncio.to_thread(fetch_weather_sync, lat, lon)
         timeseries = data["properties"]["timeseries"]
 
-        if forecast_day is not None:
+        if isinstance(forecast_day, int):
             if not 0 <= forecast_day <= 7:
                 return None
 
@@ -1738,6 +1798,39 @@ async def get_weather(
             return response
 
         ts = timeseries[0]
+        place_label = display_name
+
+        if isinstance(forecast_day, timedelta):
+            if not timedelta(0) <= forecast_day <= timedelta(days=7):
+                return None
+
+            target = datetime.now(LOCAL_TIMEZONE) + forecast_day
+
+            def entry_time(entry):
+                return datetime.fromisoformat(
+                    entry["time"].replace("Z", "+00:00")
+                ).astimezone(LOCAL_TIMEZONE)
+
+            # Bare timesoppløste punkt gir «neste time»; lenger fram har
+            # MET kun 6-timersverdier.
+            hourly = [
+                entry
+                for entry in timeseries
+                if "next_1_hours" in entry["data"]
+            ]
+            if not hourly:
+                return None
+
+            ts = min(hourly, key=lambda e: abs(entry_time(e) - target))
+            if abs(entry_time(ts) - target) > timedelta(hours=1):
+                return None
+
+            when = entry_time(ts)
+            if when.date() == datetime.now(LOCAL_TIMEZONE).date():
+                place_label = f"{display_name} {when:%H:%M}"
+            else:
+                place_label = f"{display_name} {when:%d.%m %H:%M}"
+
         instant = ts["data"]["instant"]["details"]
 
         temperature = instant["air_temperature"]
@@ -1758,7 +1851,7 @@ async def get_weather(
     )
 
     weather = format_weather(
-        display_name,
+        place_label,
         language,
         temperature,
         condition,
