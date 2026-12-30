@@ -88,7 +88,9 @@ Lista har ingen størrelsesgrense og beholdes mellom omstarter.
 
 Boten svarer på direktemeldinger med de samme kommandoene som i kanalene.
 Komma foran kommandoen er valgfritt i direktemeldinger, så både `ping` og
-`,ping` virker.
+`,ping` virker. I kanalene er boten stille ved ukjente kommandoer, men i
+direktemeldinger svarer den at den ikke aner hva du snakker om, på et
+tilfeldig språk.
 
 ## Kommandoer via navn
 

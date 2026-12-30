@@ -11,6 +11,7 @@ import importlib.util
 import json
 import logging
 import logging.handlers
+import random
 import re
 import sys
 import unicodedata
@@ -1054,6 +1055,21 @@ def help_messages(language="no"):
     return [HELP_USAGE.get(language, HELP_USAGE["en"])]
 
 
+DM_CLUELESS_REPLIES = [
+    "Aner ikke hva du snakker om.",                     # bokmål
+    "Eg har ikkje peiling på kva du snakkar om.",       # nynorsk
+    "Jag har ingen aning om vad du pratar om.",         # svensk
+    "Jeg aner ikke, hvad du snakker om.",               # dansk
+    "Ég hef ekki hugmynd um hvað þú ert að tala um.",   # islandsk
+    "No idea what you're on about.",                    # engelsk
+    "A hae nae idea whit ye're haverin aboot.",         # skotsk
+    "Keine Ahnung, wovon du redest.",                   # tysk
+    "Geen idee waar je het over hebt.",                 # nederlandsk
+    "Nie mam pojęcia, o czym mówisz.",                  # polsk
+    "Ei aavistustakaan, mistä puhut.",                  # finsk
+]
+
+
 # ----------------------------------------------------------------------
 # Dato-/dagstolkning for værkommandoer
 # ----------------------------------------------------------------------
@@ -2017,6 +2033,9 @@ async def main(args):
             case "ping":
                 await respond("pong")
 
+            case "test":
+                await respond("123")
+
             case "pang":
                 await respond("🔫💥")
 
@@ -2093,7 +2112,7 @@ async def main(args):
         if result.type == EventType.ERROR:
             logger.error("DM-TX-feil til %s: %r", label, result.payload)
         else:
-            logger.debug("DM-TX %s: %s", label, text)
+            logger.info("DM-TX %s: %s", label, text)
             chat_log(dm_log_name(contact, prefix), False, "TX grefsenbot: %s", text)
 
     async def on_direct_message(event):
@@ -2126,12 +2145,20 @@ async def main(args):
         sender = contact.get("adv_name") or prefix
         logger.info("DM-RX %r: %r", label, command)
 
-        await handle_command(
-            command,
-            sender,
-            lambda reply_text: send_direct(contact, prefix, reply_text),
-            f"DM {label}",
-        )
+        replied = False
+
+        async def respond(reply_text):
+            nonlocal replied
+            replied = True
+            await send_direct(contact, prefix, reply_text)
+
+        await handle_command(command, sender, respond, f"DM {label}")
+
+        # Unknown commands are ignored in channels, but silence in a DM
+        # just looks like the bot is down.
+        if not replied:
+            logger.info("Ukjend DM-kommando frå %r: %r", label, command)
+            await respond(random.choice(DM_CLUELESS_REPLIES))
 
     mc.subscribe(
         EventType.CONTACT_MSG_RECV,
