@@ -1170,10 +1170,6 @@ NUMBER_WORDS = {
     # Nederlandsk
     "een": 1, "één": 1, "twee": 2, "drie": 3, "vijf": 5, "zes": 6,
     "zeven": 7, "negen": 9, "tien": 10, "twaalf": 12,
-    # «Et par» o.l. regnes som 2
-    "et par": 2, "etpar": 2, "eit par": 2, "ett par": 2, "ettpar": 2,
-    "a couple of": 2, "couple of": 2, "a couple": 2,
-    "ein paar": 2, "een paar": 2,
 }
 
 NUMBER_PATTERN = "(\\d+|" + "|".join(
